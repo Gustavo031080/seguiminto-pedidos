@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tracker de Órdenes de Compra</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/charts/loader.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#c7d2fe',
+              400: '#818cf8',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            },
+            dark: {
+              900: '#060d1f',
+              800: '#0b1629',
+              700: '#0f1e38',
+              600: '#152444',
+              500: '#1e3358',
+              400: '#2a4570',
+              300: '#3b5f94',
+            }
+          },
+          boxShadow: {
+            soft: '0 4px 24px rgba(0,0,0,0.35)',
+            glow: '0 0 20px rgba(79,70,229,0.25)',
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: #060d1f;
+      background-image:
+        radial-gradient(ellipse at 20% 10%, rgba(79,70,229,0.12) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 80%, rgba(16,185,129,0.06) 0%, transparent 50%);
+      background-attachment: fixed;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0b1629; }
+    ::-webkit-scrollbar-thumb { background: #2a4570; border-radius: 3px; }
+
+    /* Cards */
+    .card {
+      background: rgba(11,22,41,0.85);
+      border: 1px solid rgba(59,95,148,0.3);
+      backdrop-filter: blur(12px);
+      border-radius: 1.25rem;
+    }
+    .card-hover:hover {
+      background: rgba(15,30,56,0.9);
+      border-color: rgba(79,70,229,0.4);
+    }
+
+    /* Inputs */
+    .dark-input {
+      background: rgba(6,13,31,0.6);
+      border: 1px solid rgba(59,95,148,0.4);
+      color: #e2e8f0;
+      border-radius: 0.75rem;
+      padding: 0.625rem 1rem;
+      width: 100%;
+      font-size: 0.875rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .dark-input:focus {
+      outline: none;
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 3px rgba(79,70,229,0.15);
+    }
+    .dark-input option { background: #0b1629; }
+
+    /* Step line */
+    .step-line::before {
+      content: "";
+      position: absolute;
+      top: 1rem;
+      left: 1rem;
+      right: 1rem;
+      height: 2px;
+      background: rgba(59,95,148,0.3);
+      z-index: 0;
+    }
+    @media (max-width: 767px) {
+      .step-line::before { display: none; }
+    }
+
+    /* Metric cards */
+    .metric-card {
+      background: linear-gradient(135deg, rgba(15,30,56,0.9) 0%, rgba(11,22,41,0.9) 100%);
+      border: 1px solid rgba(59,95,148,0.3);
+      border-radius: 1rem;
+      padding: 1rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .metric-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+
+    /* Month pill buttons */
+    .month-pill {
+      background: rgba(6,13,31,0.6);
+      border: 1px solid rgba(59,95,148,0.35);
+      color: #94a3b8;
+      border-radius: 9999px;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .month-pill:hover {
+      border-color: rgba(99,102,241,0.6);
+      color: #c7d2fe;
+    }
+    .month-pill.active {
+      background: rgba(79,70,229,0.25);
+      border-color: #6366f1;
+      color: #c7d2fe;
+      box-shadow: 0 0 10px rgba(99,102,241,0.2);
+    }
+
+    /* Badge overrides for dark theme */
+    .badge-completado { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .badge-en_proceso { background: rgba(99,102,241,0.15); color: #818cf8; border: 1px solid rgba(99,102,241,0.3); }
+    .badge-alerta, .badge-rechazada, .badge-retenida { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+    .badge-pendiente { background: rgba(148,163,184,0.1); color: #94a3b8; border: 1px solid rgba(148,163,184,0.2); }
+
+    /* Order article */
+    .order-article {
+      background: rgba(11,22,41,0.8);
+      border: 1px solid rgba(59,95,148,0.25);
+      border-radius: 1.25rem;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .order-article:hover { border-color: rgba(99,102,241,0.35); }
+
+    .order-detail-panel {
+      border-top: 1px solid rgba(59,95,148,0.2);
+      background: rgba(6,13,31,0.5);
+      padding: 1.25rem;
+    }
+    .detail-inner-card {
+      background: rgba(11,22,41,0.6);
+      border: 1px solid rgba(59,95,148,0.2);
+      border-radius: 0.75rem;
+      padding: 1rem;
+    }
+
+    /* Analytics cards */
+    .analytics-card {
+      background: rgba(11,22,41,0.85);
+      border: 1px solid rgba(59,95,148,0.25);
+      border-radius: 1.25rem;
+      padding: 1.25rem;
+    }
+
+    /* Avg days big number */
+    #avgDaysValue {
+      font-size: 3.5rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #6366f1, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1;
+    }
+
+    /* Loading / error */
+    #loadingBox .inner, #errorBox .inner {
+      background: rgba(11,22,41,0.85);
+      border: 1px solid rgba(59,95,148,0.3);
+      border-radius: 1.25rem;
+      padding: 2rem;
+      text-align: center;
+      color: #64748b;
+    }
+    #errorBox .inner { border-color: rgba(239,68,68,0.3); color: #f87171; }
+
+    /* Dividers */
+    .divider { border-color: rgba(59,95,148,0.2); }
+
+    /* Step dot text overrides */
+    .step-text-completado { color: #34d399 !important; }
+    .step-text-en_proceso { color: #818cf8 !important; }
+    .step-text-alerta { color: #f87171 !important; }
+    .step-text-pendiente { color: #475569 !important; }
+
+    /* Responsive charts */
+    @media (max-width: 640px) {
+      #pieChartDiv, #barChartDiv { height: 200px !important; }
+      #avgDaysValue { font-size: 2.5rem; }
+    }
+
+    /* Horizontal scroll for month pills on mobile */
+    #monthPillsContainer {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      flex-wrap: nowrap;
+      padding-bottom: 4px;
+    }
+    @media (min-width: 640px) {
+      #monthPillsContainer { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-200" style="font-family:'Inter',sans-serif;">
+  <div class="max-w-7xl mx-auto px-3 py-4 sm:px-6 lg:px-8 sm:py-6">
+    <header class="mb-4 sm:mb-6">
+      <div class="card p-4 sm:p-5 lg:p-6">
+        <!-- Title row -->
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <p class="text-xs font-semibold tracking-widest uppercase text-brand-400 mb-1">Gestión de Órdenes de Compra</p>
+            <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white">Línea de tiempo por pedido</h1>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0">
+            <div class="badge-pendiente rounded-full px-3 py-1.5 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>Pendiente</div>
+            <div class="badge-en_proceso rounded-full px-3 py-1.5 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>En proceso</div>
+            <div class="badge-completado rounded-full px-3 py-1.5 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>Completado</div>
+            <div class="badge-alerta rounded-full px-3 py-1.5 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-400 shrink-0"></span>Alerta &gt;24hs</div>
+          </div>
+        </div>
+
+        <!-- Filters grid — sin KAM -->
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+          <div class="sm:col-span-2 md:col-span-1">
+            <label for="searchInput" class="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">Buscar por Cliente / OC</label>
+            <input id="searchInput" type="text" placeholder="Ej: Carrefour o 45000123" class="dark-input"/>
+          </div>
+          <div>
+            <label for="statusFilter" class="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">Estado</label>
+            <select id="statusFilter" class="dark-input">
+              <option value="">Todos</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="en_proceso">En proceso</option>
+              <option value="completado">Completado</option>
+              <option value="alerta">Alerta &gt; 24hs</option>
+              <option value="rechazada">Rechazada</option>
+              <option value="retenida">Retenida CC</option>
+            </select>
+          </div>
+          <div>
+            <label for="clientFilter" class="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">Cliente</label>
+            <select id="clientFilter" class="dark-input">
+              <option value="">Todos</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Month filter module -->
+        <div class="mt-4">
+          <label class="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wide">Filtrar por mes (fecha de ingreso OC)</label>
+          <div class="flex gap-2 items-center" id="monthPillsContainer">
+            <button class="month-pill active" data-month="">Todos</button>
+          </div>
+        </div>
+
+        <!-- Bottom row -->
+        <div class="mt-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between border-t divider pt-4">
+          <div class="text-xs text-slate-500" id="sheetInfo">Cargando datos...</div>
+          <div class="flex gap-2">
+            <button id="refreshBtn" class="rounded-xl text-sm font-semibold px-4 py-2 text-white transition" style="background:linear-gradient(135deg,#4f46e5,#6366f1);box-shadow:0 0 14px rgba(99,102,241,0.35)">Actualizar</button>
+            <button id="configBtn" class="rounded-xl border text-sm font-medium px-4 py-2 text-slate-300 transition" style="border-color:rgba(59,95,148,0.4);background:rgba(6,13,31,0.4)">Configurar Sheet</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section id="configPanel" class="hidden mb-4 sm:mb-6">
+      <div class="card p-4 sm:p-5 lg:p-6">
+        <h2 class="text-base font-semibold text-white">Configuración de Google Sheet</h2>
+        <p class="text-xs text-slate-400 mt-1">Pegá el ID real de tu Google Sheet y el nombre exacto de la pestaña.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide" for="sheetIdInput">Google Sheet ID</label>
+            <input id="sheetIdInput" type="text" class="dark-input" placeholder="Ej: 1AbCdEfGhIjKlMnOpQrStUvWxYz..." />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide" for="sheetNameInput">Nombre de hoja</label>
+            <input id="sheetNameInput" type="text" class="dark-input" placeholder="OrdenesDeCOmpra" />
+          </div>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button id="saveConfigBtn" class="rounded-xl text-sm font-semibold px-4 py-2 text-white" style="background:rgba(16,185,129,0.2);border:1px solid rgba(16,185,129,0.4);color:#34d399">Guardar y cargar</button>
+          <button id="closeConfigBtn" class="rounded-xl text-sm font-medium px-4 py-2 text-slate-400" style="border:1px solid rgba(59,95,148,0.3);background:rgba(6,13,31,0.4)">Cerrar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Metrics: 2 cols mobile → 3 sm → 4 md → 7 xl -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2 sm:gap-3 mb-4 sm:mb-6" id="metrics"></section>
+
+    <section id="errorBox" class="hidden mb-4 sm:mb-6">
+      <div class="inner"></div>
+    </section>
+
+    <section id="loadingBox" class="mb-4 sm:mb-6">
+      <div class="inner">Cargando pedidos desde Google Sheet...</div>
+    </section>
+
+    <!-- Analytics Row -->
+    <section id="analyticsSection" class="hidden mb-4 sm:mb-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+        <!-- Pie Chart -->
+        <div class="analytics-card">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+            <h2 class="font-semibold text-white text-sm">Estados de pedidos</h2>
+            <select id="pieClientFilter" class="dark-input" style="width:auto;font-size:0.7rem;padding:0.3rem 0.6rem;">
+              <option value="">Todos los clientes</option>
+            </select>
+          </div>
+          <div id="pieChartDiv" style="height:220px;"></div>
+        </div>
+
+        <!-- Bar Chart -->
+        <div class="analytics-card">
+          <h2 class="font-semibold text-white text-sm mb-1">Kilos facturados vs OC <span class="text-xs font-normal text-slate-500">(top 10, solo entregados)</span></h2>
+          <div id="barChartDiv" style="height:220px;"></div>
+        </div>
+
+        <!-- Avg Delivery Module -->
+        <div class="analytics-card flex flex-col justify-between">
+          <div>
+            <h2 class="font-semibold text-white text-sm mb-1">Tiempo promedio de entrega</h2>
+            <p class="text-xs text-slate-500">Desde ingreso OC hasta entrega. Pedidos pendientes usan fecha de hoy.</p>
+          </div>
+          <div class="flex flex-col items-center justify-center flex-1 gap-1 py-4">
+            <div id="avgDaysValue">—</div>
+            <div class="text-sm text-slate-400 mt-1">días en promedio</div>
+            <div id="avgDaysDetail" class="mt-4 w-full space-y-2 text-xs text-slate-400"></div>
+          </div>
+          <div id="avgDaysCount" class="text-xs text-slate-500 text-center mt-2"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <section id="ordersContainer" class="space-y-3"></section>
+  </div>
+
+  <script>
+    const WORKFLOW_DEFAULT_SHEET_NAME = 'OrdenesDeCOmpra';
+    const STEP_NAMES = ['Ingreso OC', 'Validación Comercial', 'Liberación CC', 'Turno Logística', 'Entregado'];
+
+    const state = {
+      rawRows: [],
+      orders: [],
+      filtered: [],
+      sheetId: '',
+      sheetName: WORKFLOW_DEFAULT_SHEET_NAME,
+      monthFilter: '',
+    };
+
+    const dom = {
+      ordersContainer: document.getElementById('ordersContainer'),
+      loadingBox: document.getElementById('loadingBox'),
+      errorBox: document.getElementById('errorBox'),
+      metrics: document.getElementById('metrics'),
+      searchInput: document.getElementById('searchInput'),
+      statusFilter: document.getElementById('statusFilter'),
+      clientFilter: document.getElementById('clientFilter'),
+      refreshBtn: document.getElementById('refreshBtn'),
+      sheetInfo: document.getElementById('sheetInfo'),
+      configBtn: document.getElementById('configBtn'),
+      configPanel: document.getElementById('configPanel'),
+      sheetIdInput: document.getElementById('sheetIdInput'),
+      sheetNameInput: document.getElementById('sheetNameInput'),
+      saveConfigBtn: document.getElementById('saveConfigBtn'),
+      closeConfigBtn: document.getElementById('closeConfigBtn'),
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function normalizeText(v) {
+      return String(v ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function parseDate(input) {
+      if (input === null || input === undefined || input === '') return null;
+      if (input instanceof Date && !isNaN(input)) return input;
+      if (typeof input === 'number' && !isNaN(input)) {
+        const excelEpoch = new Date(1899, 11, 30);
+        const parsed = new Date(excelEpoch.getTime() + input * 86400000);
+        return isNaN(parsed) ? null : parsed;
+      }
+      if (typeof input === 'string') {
+        const s = input.trim();
+        let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+        m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+        if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+        m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        m = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+        if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        const iso = new Date(s);
+        if (!isNaN(iso)) return iso;
+      }
+      return null;
+    }
+
+    function formatDate(input) {
+      const d = parseDate(input);
+      if (!d) return '—';
+      const day = String(d.getDate()).padStart(2, '0');
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const year = d.getFullYear();
+      return `${day}/${month}/${year}`;
+    }
+
+    function hoursSince(input) {
+      const d = parseDate(input);
+      if (!d) return null;
+      return (Date.now() - d.getTime()) / 36e5;
+    }
+
+    function firstNonEmpty(...vals) {
+      for (const v of vals) {
+        if (v !== undefined && v !== null && String(v).trim() !== '') return v;
+      }
+      return '';
+    }
+
+    function getStepStatus({ completed, inProgress, alert }) {
+      if (completed) return 'completado';
+      if (alert) return 'alerta';
+      if (inProgress) return 'en_proceso';
+      return 'pendiente';
+    }
+
+    function badgeClass(status) {
+      switch (status) {
+        case 'completado': return 'badge-completado';
+        case 'en_proceso': return 'badge-en_proceso';
+        case 'alerta':
+        case 'rechazada':
+        case 'retenida': return 'badge-alerta';
+        default: return 'badge-pendiente';
+      }
+    }
+
+    function stepClasses(status) {
+      switch (status) {
+        case 'completado': return { dot: 'text-white font-bold', dotStyle: 'background:rgba(16,185,129,0.2);border:2px solid #10b981;', text: 'step-text-completado' };
+        case 'en_proceso': return { dot: 'text-white font-bold animate-pulse', dotStyle: 'background:rgba(99,102,241,0.25);border:2px solid #6366f1;', text: 'step-text-en_proceso' };
+        case 'alerta': return { dot: 'text-white font-bold', dotStyle: 'background:rgba(239,68,68,0.2);border:2px solid #ef4444;', text: 'step-text-alerta' };
+        default: return { dot: 'text-slate-500', dotStyle: 'background:rgba(15,30,56,0.8);border:2px solid rgba(59,95,148,0.3);', text: 'step-text-pendiente' };
+      }
+    }
+
+    function inferOrderStatus(row) {
+      const nro_oc = firstNonEmpty(row['N° OC'], row['Nro OC'], row['nro_oc']);
+      const cliente = firstNonEmpty(row['Cliente'], row['cliente']);
+      const importe = firstNonEmpty(row['Importe $'], row['importe']);
+      const kilosOC = firstNonEmpty(row['Kilos OC'], row['kilos_oc']);
+      const kilosFacturados = firstNonEmpty(row['Kilos Facturados'], row['kilos_facturados']);
+      const np = normalizeText(firstNonEmpty(row['NP (v)'], row['NP'], row['np']));
+      const libCC = normalizeText(firstNonEmpty(row['Liberado CC (v)'], row['Liberado CC'], row['estado_cc']));
+      const okFinal = String(firstNonEmpty(row['OK FINAL'], row['ok_final'])).trim();
+      const fechaLlegada = firstNonEmpty(row['Fecha Llegada OC'], row['fecha_llegada_oc'], row['timestamp']);
+      const fechaNP = firstNonEmpty(row['Fecha NP'], row['fecha_np']);
+      const fechaLiberacion = firstNonEmpty(row['Fecha liberación CC'], row['Fecha liberacion CC'], row['fecha_liberacion_cc']);
+      const fechaSolicitudTurno = firstNonEmpty(row['Fecha solicitud turno'], row['fecha_solicitud_turno']);
+      const fechaTurno = firstNonEmpty(row['Fecha turno'], row['fecha_turno']);
+      const timestamp = firstNonEmpty(row['timestamp'], row['Timestamp'], row['Fecha de registro'], fechaLlegada);
+      const clienteId = firstNonEmpty(row['ID Cliente'], row['Cliente ID'], row['id_cliente'], row['cliente_id']);
+
+      const scRejected = normalizeText(firstNonEmpty(row['Estado SC'], row['estado'], row['estado_sc'])) === 'no ok'
+        || normalizeText(firstNonEmpty(row['Motivo rechazo comercial'], row['motivo_rechazo'], row['motivo rechazo'])) !== '';
+      const ccRetenido = libCC === 'retenido';
+      const delivered = normalizeText(okFinal) === 'ok' || normalizeText(okFinal).startsWith('discrepancia');
+
+      const scCompleted = !!fechaNP || (np && np !== 'pendiente');
+      const ccCompleted = !!fechaLiberacion || libCC === 'liberado' || libCC === 'retenido';
+      const turnoCompleted = !!fechaTurno || !!fechaSolicitudTurno;
+      const ingresoCompleted = !!nro_oc;
+
+      const scInProgress = ingresoCompleted && !scCompleted && !scRejected;
+      const ccInProgress = scCompleted && !ccCompleted && !scRejected;
+      const turnoInProgress = libCC === 'liberado' && !turnoCompleted && !ccRetenido;
+      const entregadoInProgress = turnoCompleted && !delivered && !ccRetenido && !scRejected;
+
+      const scAlert = scInProgress && (hoursSince(timestamp) > 24);
+      const ccAlert = ccInProgress && (hoursSince(fechaNP || timestamp) > 24);
+      const turnoAlert = turnoInProgress && (hoursSince(fechaLiberacion || fechaNP || timestamp) > 24);
+      const entregadoAlert = entregadoInProgress && (hoursSince(fechaTurno || fechaSolicitudTurno || fechaLiberacion || timestamp) > 24);
+
+      const feedbackParts = [];
+      const rechazo = firstNonEmpty(row['Motivo rechazo comercial'], row['motivo_rechazo'], row['Motivo Rechazo'], row['motivo rechazo']);
+      const observacionesCC = firstNonEmpty(row['Observaciones CC'], row['observaciones'], row['observaciones_cc']);
+      const discrepanciaFinal = normalizeText(okFinal).startsWith('discrepancia') ? okFinal : '';
+      const npValor = firstNonEmpty(row['NP (v)'], row['NP'], row['np']);
+      const fechaTurnoTexto = firstNonEmpty(row['Fecha turno'], row['fecha_turno']);
+
+      if (rechazo) feedbackParts.push(`Motivo rechazo comercial: ${rechazo}`);
+      if (observacionesCC) feedbackParts.push(`Observaciones CC: ${observacionesCC}`);
+      if (discrepanciaFinal) feedbackParts.push(`Discrepancia cierre: ${discrepanciaFinal}`);
+      if (npValor && normalizeText(npValor) !== 'pendiente') feedbackParts.push(`NP confirmada: ${npValor}`);
+      if (fechaTurnoTexto) feedbackParts.push(`Turno confirmado: ${formatDate(fechaTurnoTexto)}`);
+
+      const steps = [
+        { name: STEP_NAMES[0], status: getStepStatus({ completed: ingresoCompleted, inProgress: false, alert: false }), date: fechaLlegada || timestamp || '', detail: ingresoCompleted ? `OC ${nro_oc} ingresada` : 'Pendiente de ingreso' },
+        { name: STEP_NAMES[1], status: scRejected ? 'alerta' : getStepStatus({ completed: scCompleted, inProgress: scInProgress, alert: scAlert }), date: fechaNP || '', detail: scRejected ? 'Rechazada por Comercial' : scCompleted ? 'Validación comercial completada' : 'Esperando validación comercial' },
+        { name: STEP_NAMES[2], status: ccRetenido ? 'alerta' : getStepStatus({ completed: ccCompleted, inProgress: ccInProgress, alert: ccAlert }), date: fechaLiberacion || '', detail: ccRetenido ? 'Retenida por Cuentas a Cobrar' : ccCompleted ? `Estado CC: ${firstNonEmpty(row['Liberado CC (v)'], row['estado_cc'])}` : 'Esperando liberación CC' },
+        { name: STEP_NAMES[3], status: getStepStatus({ completed: turnoCompleted, inProgress: turnoInProgress, alert: turnoAlert }), date: fechaTurno || fechaSolicitudTurno || '', detail: turnoCompleted ? 'Turno logístico cargado' : 'Esperando turno logístico' },
+        { name: STEP_NAMES[4], status: getStepStatus({ completed: delivered, inProgress: entregadoInProgress, alert: entregadoAlert }), date: delivered ? firstNonEmpty(row['Fecha cierre'], row['fecha_cierre'], row['Fecha facturación']) : '', detail: delivered ? okFinal : 'Pendiente de cierre / facturación' }
+      ];
+
+      let overallStatus = 'pendiente';
+      if (scRejected) overallStatus = 'rechazada';
+      else if (ccRetenido) overallStatus = 'retenida';
+      else if (steps.some(s => s.status === 'alerta')) overallStatus = 'alerta';
+      else if (delivered) overallStatus = 'completado';
+      else if (steps.some(s => s.status === 'en_proceso')) overallStatus = 'en_proceso';
+
+      return {
+        id: nro_oc || `${cliente}-${timestamp}`,
+        clienteId, nro_oc, cliente, importe, kilosOC, kilosFacturados,
+        np: firstNonEmpty(row['NP (v)'], row['NP'], row['np']),
+        libCC: firstNonEmpty(row['Liberado CC (v)'], row['Liberado CC'], row['estado_cc']),
+        okFinal, fechaLlegada, fechaNP, fechaLiberacion, fechaSolicitudTurno, fechaTurno,
+        feedback: feedbackParts.join(' • ') || 'Sin feedback registrado.',
+        overallStatus, steps, raw: row
+      };
+    }
+
+    function parseKilos(val) {
+      return parseFloat(String(val ?? '').replace(/[^\d.]/g, '')) || 0;
+    }
+
+    function formatKilos(n) {
+      if (!n) return '—';
+      return n.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+    }
+
+    function metricCard(label, value, extra = '', accent = '#6366f1') {
+      return `<div class="metric-card">
+          <div class="text-xs text-slate-400 uppercase tracking-wide font-semibold leading-tight">${escapeHtml(label)}</div>
+          <div class="text-xl sm:text-2xl font-extrabold mt-1 text-white truncate">${escapeHtml(String(value))}</div>
+          <div class="text-xs mt-1 leading-tight" style="color:${accent};opacity:0.8">${escapeHtml(extra)}</div>
+        </div>`;
+    }
+
+    function renderMetrics(orders) {
+      const total = orders.length;
+      const completados = orders.filter(o => o.overallStatus === 'completado').length;
+      const alertas = orders.filter(o => o.overallStatus === 'alerta').length;
+      const proceso = orders.filter(o => o.overallStatus === 'en_proceso').length;
+      const bloqueados = orders.filter(o => ['rechazada', 'retenida'].includes(o.overallStatus)).length;
+
+      // Kilos: entregados usan kilosFacturados (o kilosOC si no hay fact), pendientes usan kilosOC
+      const kilosEntregados = orders
+        .filter(o => o.overallStatus === 'completado')
+        .reduce((sum, o) => sum + (parseKilos(o.kilosFacturados) || parseKilos(o.kilosOC)), 0);
+
+      const kilosPendientes = orders
+        .filter(o => !['completado', 'rechazada', 'retenida'].includes(o.overallStatus))
+        .reduce((sum, o) => sum + parseKilos(o.kilosOC), 0);
+
+      dom.metrics.innerHTML = [
+        metricCard('Total pedidos', total, 'Órdenes leídas', '#818cf8'),
+        metricCard('En proceso', proceso, 'Con etapa activa', '#818cf8'),
+        metricCard('Completados', completados, 'Entregados / cierre', '#34d399'),
+        metricCard('Alertas', alertas, 'Más de 24h sin avance', '#f87171'),
+        metricCard('Bloqueados', bloqueados, 'Rechazados o retenidos', '#f87171'),
+        metricCard('Kg entregados', formatKilos(kilosEntregados), 'Kilos facturados', '#34d399'),
+        metricCard('Kg pendientes', formatKilos(kilosPendientes), 'Kilos por entregar', '#f59e0b'),
+      ].join('');
+    }
+
+    function renderClientFilter(orders) {
+      const unique = [...new Set(orders.map(o => o.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      const current = dom.clientFilter.value;
+      dom.clientFilter.innerHTML = '<option value="">Todos</option>' + unique.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (unique.includes(current)) dom.clientFilter.value = current;
+    }
+
+    function statusLabel(status) {
+      switch (status) {
+        case 'completado': return 'Completado';
+        case 'en_proceso': return 'En proceso';
+        case 'alerta': return 'Alerta >24hs';
+        case 'rechazada': return 'Rechazada';
+        case 'retenida': return 'Retenida CC';
+        default: return 'Pendiente';
+      }
+    }
+
+    function renderOrders(orders) {
+      dom.loadingBox.classList.add('hidden');
+      if (!orders.length) {
+        dom.ordersContainer.innerHTML = `<div class="analytics-card text-center text-slate-500 py-10">
+            No hay pedidos que coincidan con los filtros.
+          </div>`;
+        return;
+      }
+
+      dom.ordersContainer.innerHTML = orders.map((order, idx) => {
+        const stepper = order.steps.map((step, i) => {
+          const cls = stepClasses(step.status);
+          return `<div class="relative z-10 flex flex-col items-start md:items-center gap-2 md:flex-1">
+              <div class="flex items-center gap-3 md:flex-col md:text-center">
+                <div class="w-8 h-8 min-w-[2rem] rounded-full flex items-center justify-center text-xs ${cls.dot}" style="${cls.dotStyle}">
+                  ${i + 1}
+                </div>
+                <div>
+                  <div class="text-sm font-semibold ${cls.text}">${escapeHtml(step.name)}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(step.detail)}</div>
+                  <div class="text-xs text-slate-600">${escapeHtml(step.date ? formatDate(step.date) : '—')}</div>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+
+        // Para pedidos entregados mostrar kilosFacturados, para pendientes kilosOC
+        const kilosDisplay = order.overallStatus === 'completado'
+          ? escapeHtml(order.kilosFacturados || order.kilosOC || '—')
+          : escapeHtml(order.kilosOC || '—');
+        const kilosLabel = order.overallStatus === 'completado' ? 'Kg Facturados' : 'Kg OC';
+
+        return `<article class="order-article">
+            <button type="button" data-order-toggle="${idx}" class="w-full text-left p-3 sm:p-4 lg:p-5 transition card-hover">
+              <div class="flex flex-col gap-3">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h2 class="text-base sm:text-lg lg:text-xl font-bold text-white">OC ${escapeHtml(order.nro_oc || 'Sin número')}</h2>
+                      <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${badgeClass(order.overallStatus)}">
+                        ${escapeHtml(statusLabel(order.overallStatus))}
+                      </span>
+                    </div>
+                    <div class="mt-1 text-sm text-slate-400 truncate">
+                      <span class="font-medium text-slate-300">${escapeHtml(order.cliente || 'Cliente sin nombre')}</span>
+                      ${order.clienteId ? `<span class="ml-2 text-slate-600">ID: ${escapeHtml(order.clienteId)}</span>` : ''}
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2 sm:gap-3 text-sm shrink-0">
+                    <div><div class="text-xs text-slate-500 uppercase tracking-wide">Importe</div><div class="font-medium text-slate-300 truncate">${escapeHtml(order.importe || '—')}</div></div>
+                    <div><div class="text-xs text-slate-500 uppercase tracking-wide">Kg OC</div><div class="font-medium text-slate-300 truncate">${escapeHtml(order.kilosOC || '—')}</div></div>
+                    <div><div class="text-xs text-slate-500 uppercase tracking-wide">${kilosLabel}</div><div class="font-medium text-slate-300 truncate">${kilosDisplay}</div></div>
+                  </div>
+                </div>
+
+                <div class="relative step-line flex flex-col md:flex-row gap-3 md:gap-2 pt-1">${stepper}</div>
+              </div>
+            </button>
+
+            <div id="order-details-${idx}" class="hidden order-detail-panel">
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="lg:col-span-2">
+                  <h3 class="font-semibold text-slate-300 text-sm mb-2">Feedback</h3>
+                  <div class="detail-inner-card text-sm text-slate-400">
+                    ${escapeHtml(order.feedback)}
+                  </div>
+                </div>
+                <div>
+                  <h3 class="font-semibold text-slate-300 text-sm mb-2">Detalle rápido</h3>
+                  <div class="detail-inner-card text-sm space-y-2">
+                    <div class="flex justify-between gap-4"><span class="text-slate-500">Fecha llegada</span><span class="font-medium text-slate-300">${escapeHtml(formatDate(order.fechaLlegada))}</span></div>
+                    <div class="flex justify-between gap-4"><span class="text-slate-500">NP</span><span class="font-medium text-slate-300">${escapeHtml(order.np || '—')}</span></div>
+                    <div class="flex justify-between gap-4"><span class="text-slate-500">Liberado CC</span><span class="font-medium text-slate-300">${escapeHtml(order.libCC || '—')}</span></div>
+                    <div class="flex justify-between gap-4"><span class="text-slate-500">Turno</span><span class="font-medium text-slate-300">${escapeHtml(formatDate(order.fechaTurno))}</span></div>
+                    <div class="flex justify-between gap-4"><span class="text-slate-500">OK FINAL</span><span class="font-medium text-slate-300">${escapeHtml(order.okFinal || '—')}</span></div>
+                    <div class="flex justify-between gap-4 pt-1" style="border-top:1px solid rgba(59,95,148,0.2)">
+                      <span class="text-slate-500">Kg OC</span>
+                      <span class="font-medium text-slate-300">${escapeHtml(order.kilosOC || '—')}</span>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                      <span class="text-slate-500">Kg Facturados</span>
+                      <span class="font-medium ${order.overallStatus === 'completado' ? 'text-emerald-400' : 'text-slate-500'}">${escapeHtml(order.kilosFacturados || (order.overallStatus === 'completado' ? order.kilosOC : '—') || '—')}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>`;
+      }).join('');
+
+      document.querySelectorAll('[data-order-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = btn.getAttribute('data-order-toggle');
+          const panel = document.getElementById(`order-details-${idx}`);
+          panel.classList.toggle('hidden');
+        });
+      });
+    }
+
+    // ─── ANALYTICS ───────────────────────────────────────────────
+
+    let pieChart = null;
+    let barChart = null;
+    let chartsReady = false;
+
+    function initCharts() {
+      google.charts.load('current', { packages: ['corechart'] });
+      google.charts.setOnLoadCallback(() => { chartsReady = true; renderAnalytics(state.filtered); });
+    }
+
+    function renderPieChart(orders, clientFilter) {
+      if (!chartsReady) return;
+      const subset = clientFilter ? orders.filter(o => o.cliente === clientFilter) : orders;
+      const counts = { completado: 0, en_proceso: 0, alerta: 0, rechazada: 0, retenida: 0, pendiente: 0 };
+      subset.forEach(o => { if (counts[o.overallStatus] !== undefined) counts[o.overallStatus]++; });
+
+      const data = new google.visualization.DataTable();
+      data.addColumn('string', 'Estado');
+      data.addColumn('number', 'Cantidad');
+      const labels = {
+        completado: 'Completado', en_proceso: 'En proceso', alerta: 'Alerta >24hs',
+        rechazada: 'Rechazada', retenida: 'Retenida CC', pendiente: 'Pendiente'
+      };
+      const colors = ['#10b981', '#3b82f6', '#ef4444', '#f97316', '#8b5cf6', '#94a3b8'];
+      const rows = Object.entries(counts).filter(([, v]) => v > 0).map(([k, v]) => [labels[k], v]);
+      data.addRows(rows);
+
+      const options = {
+        pieHole: 0.4,
+        legend: { position: 'right', textStyle: { fontSize: 10, color: '#94a3b8' } },
+        chartArea: { left: 10, top: 10, width: '65%', height: '90%' },
+        colors,
+        backgroundColor: 'transparent',
+        pieSliceBorderColor: 'rgba(6,13,31,0.6)',
+      };
+
+      if (!pieChart) pieChart = new google.visualization.PieChart(document.getElementById('pieChartDiv'));
+      pieChart.draw(data, options);
+    }
+
+    function renderBarChart(orders) {
+      if (!chartsReady) return;
+
+      // Solo pedidos entregados/completados: compara kilosFacturados vs kilosOC
+      const completedOrders = orders.filter(o => o.overallStatus === 'completado');
+
+      const clientMap = {};
+      completedOrders.forEach(o => {
+        const c = o.cliente || 'Sin nombre';
+        if (!clientMap[c]) clientMap[c] = { oc: 0, fact: 0 };
+        clientMap[c].oc += parseKilos(o.kilosOC);
+        clientMap[c].fact += parseKilos(o.kilosFacturados) || parseKilos(o.kilosOC);
+      });
+
+      const sorted = Object.entries(clientMap)
+        .sort((a, b) => b[1].oc - a[1].oc)
+        .slice(0, 10);
+
+      if (!sorted.length) {
+        document.getElementById('barChartDiv').innerHTML =
+          '<div class="flex items-center justify-center h-full text-xs text-slate-600">Sin pedidos completados para mostrar</div>';
+        return;
+      }
+
+      const data = new google.visualization.DataTable();
+      data.addColumn('string', 'Cliente');
+      data.addColumn('number', 'Kilos OC');
+      data.addColumn('number', 'Kilos Facturados');
+      sorted.forEach(([name, vals]) => data.addRow([name, vals.oc, vals.fact]));
+
+      const options = {
+        legend: { position: 'top', textStyle: { fontSize: 10, color: '#94a3b8' } },
+        chartArea: { left: 60, top: 30, width: '95%', height: '70%' },
+        colors: ['#6366f1', '#10b981'],
+        backgroundColor: 'transparent',
+        hAxis: { textStyle: { fontSize: 9, color: '#64748b' }, gridlines: { color: 'rgba(59,95,148,0.15)' }, baselineColor: 'rgba(59,95,148,0.2)' },
+        vAxis: { textStyle: { fontSize: 9, color: '#64748b' }, gridlines: { color: 'rgba(59,95,148,0.15)' }, baselineColor: 'rgba(59,95,148,0.2)' },
+        bar: { groupWidth: '65%' },
+      };
+
+      if (!barChart) barChart = new google.visualization.BarChart(document.getElementById('barChartDiv'));
+      barChart.draw(data, options);
+    }
+
+    function renderAvgDelivery(orders) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      // Incluir todos los pedidos activos (no rechazados ni retenidos)
+      // Para completados: usar fechaCierre real
+      // Para no entregados: usar fecha de hoy como estimado
+      const activeOrders = orders.filter(o => !['rechazada', 'retenida'].includes(o.overallStatus));
+
+      const daysArr = activeOrders.map(o => {
+        const start = parseDate(o.fechaLlegada || o.raw['timestamp'] || o.raw['Timestamp']);
+        let endDate;
+        if (o.overallStatus === 'completado') {
+          endDate = parseDate(
+            o.raw['Fecha cierre'] || o.raw['fecha_cierre'] || o.raw['Fecha facturación'] || o.fechaTurno
+          );
+        } else {
+          // Pedido no entregado: usar fecha de hoy
+          endDate = today;
+        }
+        if (!start || !endDate) return null;
+        const diff = (endDate - start) / (1000 * 60 * 60 * 24);
+        return diff >= 0 ? diff : null;
+      }).filter(d => d !== null);
+
+      const avgEl = document.getElementById('avgDaysValue');
+      const countEl = document.getElementById('avgDaysCount');
+      const detailEl = document.getElementById('avgDaysDetail');
+
+      if (!daysArr.length) {
+        avgEl.textContent = '—';
+        countEl.textContent = 'Sin datos suficientes';
+        detailEl.innerHTML = '';
+        return;
+      }
+
+      const completedCount = activeOrders.filter(o => o.overallStatus === 'completado').length;
+      const pendingCount = activeOrders.filter(o => o.overallStatus !== 'completado').length;
+
+      const avg = daysArr.reduce((a, b) => a + b, 0) / daysArr.length;
+      const min = Math.min(...daysArr);
+      const max = Math.max(...daysArr);
+
+      avgEl.textContent = avg.toFixed(1);
+      countEl.textContent = `${completedCount} entregado${completedCount !== 1 ? 's' : ''} · ${pendingCount} pendiente${pendingCount !== 1 ? 's' : ''} (con hoy)`;
+      detailEl.innerHTML = `
+        <div class="flex justify-between pt-2" style="border-top:1px solid rgba(59,95,148,0.2)"><span>Más rápido</span><span class="font-semibold" style="color:#34d399">${min.toFixed(1)} días</span></div>
+        <div class="flex justify-between"><span>Más lento</span><span class="font-semibold" style="color:#f87171">${max.toFixed(1)} días</span></div>
+      `;
+    }
+
+    function renderPieClientFilter(orders) {
+      const clients = [...new Set(orders.map(o => o.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      const sel = document.getElementById('pieClientFilter');
+      const current = sel.value;
+      sel.innerHTML = '<option value="">Todos los clientes</option>' + clients.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (clients.includes(current)) sel.value = current;
+    }
+
+    function renderAnalytics(orders) {
+      if (!orders.length) {
+        document.getElementById('analyticsSection').classList.add('hidden');
+        return;
+      }
+      document.getElementById('analyticsSection').classList.remove('hidden');
+      renderPieClientFilter(orders);
+      const clientFilter = document.getElementById('pieClientFilter').value;
+      renderPieChart(orders, clientFilter);
+      renderBarChart(orders);
+      renderAvgDelivery(orders);
+    }
+
+    document.getElementById('pieClientFilter').addEventListener('change', function() {
+      renderPieChart(state.filtered, this.value);
+    });
+
+    // ─────────────────────────────────────────────────────────────
+
+    const MONTH_NAMES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+    function renderMonthPills(orders) {
+      const monthSet = new Map();
+      orders.forEach(o => {
+        const d = parseDate(o.fechaLlegada || o.raw['timestamp'] || o.raw['Timestamp']);
+        if (!d) return;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}`;
+        const label = `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+        if (!monthSet.has(key)) monthSet.set(key, label);
+      });
+
+      const sorted = [...monthSet.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+
+      const container = document.getElementById('monthPillsContainer');
+      container.innerHTML = `<button class="month-pill ${state.monthFilter === '' ? 'active' : ''}" data-month="">Todos</button>` +
+        sorted.map(([key, label]) =>
+          `<button class="month-pill ${state.monthFilter === key ? 'active' : ''}" data-month="${key}">${label}</button>`
+        ).join('');
+
+      container.querySelectorAll('.month-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.monthFilter = btn.getAttribute('data-month');
+          container.querySelectorAll('.month-pill').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          applyFilters();
+        });
+      });
+    }
+
+    function applyFilters() {
+      const q = normalizeText(dom.searchInput.value);
+      const status = dom.statusFilter.value;
+      const clientSel = dom.clientFilter.value;
+      const month = state.monthFilter;
+
+      state.filtered = state.orders.filter(order => {
+        const hayTexto = !q || normalizeText([order.cliente, order.nro_oc, order.feedback, order.clienteId].join(' ')).includes(q);
+        const hayStatus = !status || order.overallStatus === status;
+        const hayClient = !clientSel || order.cliente === clientSel;
+        let hayMonth = true;
+        if (month) {
+          const d = parseDate(order.fechaLlegada || order.raw['timestamp'] || order.raw['Timestamp']);
+          if (d) {
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}`;
+            hayMonth = key === month;
+          } else {
+            hayMonth = false;
+          }
+        }
+        return hayTexto && hayStatus && hayClient && hayMonth;
+      });
+
+      renderMetrics(state.filtered);
+      renderOrders(state.filtered);
+      renderAnalytics(state.filtered);
+    }
+
+    function showError(message) {
+      dom.loadingBox.classList.add('hidden');
+      dom.errorBox.classList.remove('hidden');
+      dom.errorBox.querySelector('.inner').innerHTML = message;
+    }
+
+    function hideError() {
+      dom.errorBox.classList.add('hidden');
+      dom.errorBox.querySelector('.inner').innerHTML = '';
+    }
+
+    function buildGvizUrl(sheetId, sheetName) {
+      return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?sheet=${encodeURIComponent(sheetName)}`;
+    }
+
+    function dataTableToObjects(dataTable) {
+      const cols = [];
+      for (let c = 0; c < dataTable.getNumberOfColumns(); c++) {
+        cols.push(dataTable.getColumnLabel(c) || dataTable.getColumnId(c) || '');
+      }
+      const rows = [];
+      for (let r = 0; r < dataTable.getNumberOfRows(); r++) {
+        const row = {};
+        cols.forEach((col, c) => {
+          const formatted = dataTable.getFormattedValue(r, c);
+          const raw = dataTable.getValue(r, c);
+          row[col] = formatted ?? raw ?? '';
+        });
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function getConfigFromUrlOrStorage() {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = { sheetId: params.get('sheetId') || '', sheetName: params.get('sheetName') || '' };
+      const fromStorage = { sheetId: localStorage.getItem('oc_sheet_id') || '', sheetName: localStorage.getItem('oc_sheet_name') || '' };
+
+      state.sheetId = fromUrl.sheetId || fromStorage.sheetId || '';
+      state.sheetName = fromUrl.sheetName || fromStorage.sheetName || WORKFLOW_DEFAULT_SHEET_NAME;
+
+      dom.sheetIdInput.value = state.sheetId;
+      dom.sheetNameInput.value = state.sheetName;
+    }
+
+    function loadData() {
+      hideError();
+      dom.loadingBox.classList.remove('hidden');
+      dom.ordersContainer.innerHTML = '';
+      dom.sheetInfo.textContent = 'Cargando datos...';
+
+      if (!state.sheetId) {
+        dom.loadingBox.classList.add('hidden');
+        showError(`
+          <div class="font-semibold mb-1">Falta configurar el Google Sheet ID.</div>
+          <div class="text-sm">Tocá <strong>Configurar Sheet</strong> y pegá el ID real de tu Google Sheet.</div>
+        `);
+        renderMetrics([]);
+        return;
+      }
+
+      google.charts.load('current', { packages: ['corechart'] });
+      google.charts.setOnLoadCallback(() => {
+        chartsReady = true;
+        const query = new google.visualization.Query(buildGvizUrl(state.sheetId, state.sheetName));
+        query.send((response) => {
+          try {
+            if (response.isError()) {
+              throw new Error(response.getDetailedMessage() || response.getMessage() || 'Error al consultar Google Sheets.');
+            }
+
+            const dataTable = response.getDataTable();
+            const rows = dataTableToObjects(dataTable);
+
+            state.rawRows = rows;
+            state.orders = rows
+              .filter(r => firstNonEmpty(r['N° OC'], r['Cliente'], r['cliente']))
+              .map(inferOrderStatus)
+              .sort((a, b) => {
+                const da = parseDate(a.fechaTurno || a.fechaLiberacion || a.fechaNP || a.fechaLlegada);
+                const db = parseDate(b.fechaTurno || b.fechaLiberacion || b.fechaNP || b.fechaLlegada);
+                return (db?.getTime() || 0) - (da?.getTime() || 0);
+              });
+
+            renderClientFilter(state.orders);
+            renderMonthPills(state.orders);
+            applyFilters();
+
+            dom.sheetInfo.textContent = `Hoja: ${state.sheetName} · Registros leídos: ${rows.length} · Última carga: ${new Date().toLocaleString('es-AR')}`;
+          } catch (error) {
+            console.error(error);
+            showError(`
+              <div class="font-semibold mb-1">No se pudo leer el Google Sheet.</div>
+              <div class="text-sm mb-2">${escapeHtml(error.message)}</div>
+              <div class="text-sm">Revisá que la pestaña se llame exactamente <strong>${escapeHtml(state.sheetName)}</strong> y que el archivo permita lectura con enlace.</div>
+            `);
+            renderMetrics([]);
+          } finally {
+            dom.loadingBox.classList.add('hidden');
+          }
+        });
+      });
+    }
+
+    dom.searchInput.addEventListener('input', applyFilters);
+    dom.statusFilter.addEventListener('change', applyFilters);
+    dom.clientFilter.addEventListener('change', applyFilters);
+    dom.refreshBtn.addEventListener('click', loadData);
+
+    dom.configBtn.addEventListener('click', () => dom.configPanel.classList.toggle('hidden'));
+    dom.closeConfigBtn.addEventListener('click', () => dom.configPanel.classList.add('hidden'));
+
+    dom.saveConfigBtn.addEventListener('click', () => {
+      state.sheetId = dom.sheetIdInput.value.trim();
+      state.sheetName = dom.sheetNameInput.value.trim() || WORKFLOW_DEFAULT_SHEET_NAME;
+
+      localStorage.setItem('oc_sheet_id', state.sheetId);
+      localStorage.setItem('oc_sheet_name', state.sheetName);
+
+      const url = new URL(window.location.href);
+      url.searchParams.set('sheetId', state.sheetId);
+      url.searchParams.set('sheetName', state.sheetName);
+      history.replaceState({}, '', url.toString());
+
+      dom.configPanel.classList.add('hidden');
+      loadData();
+    });
+
+    getConfigFromUrlOrStorage();
+    loadData();
+  </script>
+</body>
+</html>
