@@ -1,3 +1,7 @@
+Seguimiento de pedidos · HTML
+
+Mostrar en carpeta
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -279,9 +283,10 @@
         <!-- Bottom row -->
         <div class="mt-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between border-t divider pt-4">
           <div class="text-xs text-slate-500" id="sheetInfo">Cargando datos...</div>
-          <div class="flex gap-2">
+          <div class="flex gap-2 flex-wrap">
             <button id="refreshBtn" class="rounded-xl text-sm font-semibold px-4 py-2 text-white transition" style="background:linear-gradient(135deg,#4f46e5,#6366f1);box-shadow:0 0 14px rgba(99,102,241,0.35)">Actualizar</button>
             <button id="configBtn" class="rounded-xl border text-sm font-medium px-4 py-2 text-slate-300 transition" style="border-color:rgba(59,95,148,0.4);background:rgba(6,13,31,0.4)">Configurar Sheet</button>
+            <button id="adminBtn" title="Admin: limpiar caché" class="rounded-xl border text-sm font-medium px-3 py-2 text-slate-500 transition" style="border-color:rgba(59,95,148,0.3);background:rgba(6,13,31,0.3)">🔒</button>
           </div>
         </div>
       </div>
@@ -361,7 +366,14 @@
   </div>
 
   <script>
-    const WORKFLOW_DEFAULT_SHEET_NAME = 'OrdenesDeCOmpra';
+    // ── CONFIGURACIÓN FIJA ─────────────────────────────────────────
+    // Cambiá estos valores si alguna vez cambia el Sheet o la hoja
+    const HARDCODED_SHEET_ID   = '1h4aFIgGK-5HrQTgoXfRIyN8ttgSM7I0rW4_m_n9p7SE';
+    const HARDCODED_SHEET_NAME = 'Ordenes_De_Compra';
+    const ADMIN_PIN            = '1234'; // ← cambiá este PIN
+    // ──────────────────────────────────────────────────────────────
+
+    const WORKFLOW_DEFAULT_SHEET_NAME = HARDCODED_SHEET_NAME;
     const STEP_NAMES = ['Ingreso OC', 'Validación Comercial', 'Liberación CC', 'Turno Logística', 'Entregado'];
 
     const state = {
@@ -808,23 +820,27 @@
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      // Incluir todos los pedidos activos (no rechazados ni retenidos)
-      // Para completados: usar fechaCierre real
-      // Para no entregados: usar fecha de hoy como estimado
+      // Solo pedidos activos (no rechazados ni retenidos)
       const activeOrders = orders.filter(o => !['rechazada', 'retenida'].includes(o.overallStatus));
 
       const daysArr = activeOrders.map(o => {
-        const start = parseDate(o.fechaLlegada || o.raw['timestamp'] || o.raw['Timestamp']);
-        let endDate;
-        if (o.overallStatus === 'completado') {
-          endDate = parseDate(
-            o.raw['Fecha cierre'] || o.raw['fecha_cierre'] || o.raw['Fecha facturación'] || o.fechaTurno
-          );
-        } else {
-          // Pedido no entregado: usar fecha de hoy
-          endDate = today;
-        }
-        if (!start || !endDate) return null;
+        // Fecha inicio: Fecha Llegada OC (ingreso del pedido)
+        const start = parseDate(
+          o.fechaLlegada ||
+          o.raw['Fecha Llegada OC'] || o.raw['Fecha llegada OC'] ||
+          o.raw['fecha_llegada_oc'] || o.raw['Fecha Ingreso'] ||
+          o.raw['Timestamp'] || o.raw['timestamp']
+        );
+
+        // Fecha fin: Fecha Turno. Si no hay turno, usar hoy
+        const fechaTurnoRaw = parseDate(
+          o.fechaTurno ||
+          o.raw['Fecha turno'] || o.raw['Fecha Turno'] ||
+          o.raw['fecha_turno']
+        );
+        const endDate = fechaTurnoRaw || today;
+
+        if (!start) return null;
         const diff = (endDate - start) / (1000 * 60 * 60 * 24);
         return diff >= 0 ? diff : null;
       }).filter(d => d !== null);
@@ -835,23 +851,24 @@
 
       if (!daysArr.length) {
         avgEl.textContent = '—';
-        countEl.textContent = 'Sin datos suficientes';
+        countEl.textContent = 'Sin fechas de ingreso registradas';
         detailEl.innerHTML = '';
         return;
       }
 
-      const completedCount = activeOrders.filter(o => o.overallStatus === 'completado').length;
-      const pendingCount = activeOrders.filter(o => o.overallStatus !== 'completado').length;
+      const conTurno  = activeOrders.filter(o => parseDate(o.fechaTurno || o.raw['Fecha turno'] || o.raw['Fecha Turno'] || o.raw['fecha_turno'])).length;
+      const sinTurno  = activeOrders.length - conTurno;
 
       const avg = daysArr.reduce((a, b) => a + b, 0) / daysArr.length;
       const min = Math.min(...daysArr);
       const max = Math.max(...daysArr);
 
       avgEl.textContent = avg.toFixed(1);
-      countEl.textContent = `${completedCount} entregado${completedCount !== 1 ? 's' : ''} · ${pendingCount} pendiente${pendingCount !== 1 ? 's' : ''} (con hoy)`;
+      countEl.textContent = `${conTurno} con turno · ${sinTurno} usan fecha de hoy`;
       detailEl.innerHTML = `
         <div class="flex justify-between pt-2" style="border-top:1px solid rgba(59,95,148,0.2)"><span>Más rápido</span><span class="font-semibold" style="color:#34d399">${min.toFixed(1)} días</span></div>
         <div class="flex justify-between"><span>Más lento</span><span class="font-semibold" style="color:#f87171">${max.toFixed(1)} días</span></div>
+        <div class="flex justify-between pt-1 text-slate-600" style="font-size:0.65rem">Ingreso OC → Fecha turno (o hoy)</div>
       `;
     }
 
@@ -884,10 +901,32 @@
 
     const MONTH_NAMES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
+    // Intenta extraer UNA fecha válida del pedido probando todos los campos posibles
+    function getOrderDate(order) {
+      const candidates = [
+        order.fechaLlegada,
+        order.raw['Fecha Llegada OC'],
+        order.raw['Fecha llegada OC'],
+        order.raw['fecha_llegada_oc'],
+        order.raw['Fecha Ingreso'],
+        order.raw['fecha_ingreso'],
+        order.raw['Timestamp'],
+        order.raw['timestamp'],
+        order.raw['Fecha de registro'],
+        order.fechaNP,
+        order.fechaTurno,
+      ];
+      for (const c of candidates) {
+        const d = parseDate(c);
+        if (d) return d;
+      }
+      return null;
+    }
+
     function renderMonthPills(orders) {
       const monthSet = new Map();
       orders.forEach(o => {
-        const d = parseDate(o.fechaLlegada || o.raw['timestamp'] || o.raw['Timestamp']);
+        const d = getOrderDate(o);
         if (!d) return;
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}`;
         const label = `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
@@ -924,7 +963,7 @@
         const hayClient = !clientSel || order.cliente === clientSel;
         let hayMonth = true;
         if (month) {
-          const d = parseDate(order.fechaLlegada || order.raw['timestamp'] || order.raw['Timestamp']);
+          const d = getOrderDate(order);
           if (d) {
             const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}`;
             hayMonth = key === month;
@@ -978,26 +1017,99 @@
       const fromUrl = { sheetId: params.get('sheetId') || '', sheetName: params.get('sheetName') || '' };
       const fromStorage = { sheetId: localStorage.getItem('oc_sheet_id') || '', sheetName: localStorage.getItem('oc_sheet_name') || '' };
 
-      state.sheetId = fromUrl.sheetId || fromStorage.sheetId || '';
-      state.sheetName = fromUrl.sheetName || fromStorage.sheetName || WORKFLOW_DEFAULT_SHEET_NAME;
+      // Prioridad: URL > localStorage > hardcodeado en el archivo
+      state.sheetId   = fromUrl.sheetId   || fromStorage.sheetId   || HARDCODED_SHEET_ID;
+      state.sheetName = fromUrl.sheetName || fromStorage.sheetName || HARDCODED_SHEET_NAME;
 
       dom.sheetIdInput.value = state.sheetId;
       dom.sheetNameInput.value = state.sheetName;
     }
 
+    // ── CACHÉ LOCAL ───────────────────────────────────────────────
+    function saveCache(rows) {
+      try {
+        localStorage.setItem('oc_data_cache', JSON.stringify(rows));
+        localStorage.setItem('oc_data_cache_ts', Date.now().toString());
+      } catch(e) {}
+    }
+
+    function loadCache() {
+      try {
+        const raw = localStorage.getItem('oc_data_cache');
+        return raw ? JSON.parse(raw) : null;
+      } catch(e) { return null; }
+    }
+
+    function clearCache() {
+      localStorage.removeItem('oc_data_cache');
+      localStorage.removeItem('oc_data_cache_ts');
+    }
+
+    function getCacheAge() {
+      const ts = localStorage.getItem('oc_data_cache_ts');
+      if (!ts) return null;
+      const mins = Math.round((Date.now() - Number(ts)) / 60000);
+      return mins < 60 ? `${mins} min` : `${Math.round(mins/60)} hs`;
+    }
+
+    // ── ADMIN PIN ─────────────────────────────────────────────────
+    let adminUnlocked = false;
+
+    function promptAdmin() {
+      const pin = prompt('Ingresá el PIN de administrador:');
+      if (pin === ADMIN_PIN) {
+        adminUnlocked = true;
+        const confirmed = confirm('¿Confirmar limpieza de datos en caché? La app volverá a cargar desde el Sheet.');
+        if (confirmed) {
+          clearCache();
+          adminUnlocked = false;
+          loadData();
+        }
+      } else if (pin !== null) {
+        alert('PIN incorrecto.');
+      }
+    }
+
+    function processRows(rows) {
+      state.rawRows = rows;
+      state.orders = rows
+        .filter(r => firstNonEmpty(r['N° OC'], r['Cliente'], r['cliente']))
+        .map(inferOrderStatus)
+        .sort((a, b) => {
+          const da = parseDate(a.fechaTurno || a.fechaLiberacion || a.fechaNP || a.fechaLlegada);
+          const db = parseDate(b.fechaTurno || b.fechaLiberacion || b.fechaNP || b.fechaLlegada);
+          return (db?.getTime() || 0) - (da?.getTime() || 0);
+        });
+      renderClientFilter(state.orders);
+      renderMonthPills(state.orders);
+      applyFilters();
+    }
+
     function loadData() {
       hideError();
-      dom.loadingBox.classList.remove('hidden');
-      dom.ordersContainer.innerHTML = '';
       dom.sheetInfo.textContent = 'Cargando datos...';
+
+      // Mostrar caché inmediatamente si existe
+      const cached = loadCache();
+      if (cached && cached.length) {
+        dom.loadingBox.classList.add('hidden');
+        processRows(cached);
+        const age = getCacheAge();
+        dom.sheetInfo.textContent = `Datos en caché${age ? ` (hace ${age})` : ''} · Actualizando desde Sheet...`;
+      } else {
+        dom.loadingBox.classList.remove('hidden');
+        dom.ordersContainer.innerHTML = '';
+      }
 
       if (!state.sheetId) {
         dom.loadingBox.classList.add('hidden');
-        showError(`
-          <div class="font-semibold mb-1">Falta configurar el Google Sheet ID.</div>
-          <div class="text-sm">Tocá <strong>Configurar Sheet</strong> y pegá el ID real de tu Google Sheet.</div>
-        `);
-        renderMetrics([]);
+        if (!cached) {
+          showError(`
+            <div class="font-semibold mb-1">Falta configurar el Google Sheet ID.</div>
+            <div class="text-sm">Tocá <strong>Configurar Sheet</strong> y pegá el ID real de tu Google Sheet.</div>
+          `);
+          renderMetrics([]);
+        }
         return;
       }
 
@@ -1014,29 +1126,23 @@
             const dataTable = response.getDataTable();
             const rows = dataTableToObjects(dataTable);
 
-            state.rawRows = rows;
-            state.orders = rows
-              .filter(r => firstNonEmpty(r['N° OC'], r['Cliente'], r['cliente']))
-              .map(inferOrderStatus)
-              .sort((a, b) => {
-                const da = parseDate(a.fechaTurno || a.fechaLiberacion || a.fechaNP || a.fechaLlegada);
-                const db = parseDate(b.fechaTurno || b.fechaLiberacion || b.fechaNP || b.fechaLlegada);
-                return (db?.getTime() || 0) - (da?.getTime() || 0);
-              });
-
-            renderClientFilter(state.orders);
-            renderMonthPills(state.orders);
-            applyFilters();
+            // Guardar en caché para acceso offline/rápido
+            saveCache(rows);
+            processRows(rows);
 
             dom.sheetInfo.textContent = `Hoja: ${state.sheetName} · Registros leídos: ${rows.length} · Última carga: ${new Date().toLocaleString('es-AR')}`;
           } catch (error) {
             console.error(error);
-            showError(`
-              <div class="font-semibold mb-1">No se pudo leer el Google Sheet.</div>
-              <div class="text-sm mb-2">${escapeHtml(error.message)}</div>
-              <div class="text-sm">Revisá que la pestaña se llame exactamente <strong>${escapeHtml(state.sheetName)}</strong> y que el archivo permita lectura con enlace.</div>
-            `);
-            renderMetrics([]);
+            if (!cached) {
+              showError(`
+                <div class="font-semibold mb-1">No se pudo leer el Google Sheet.</div>
+                <div class="text-sm mb-2">${escapeHtml(error.message)}</div>
+                <div class="text-sm">Revisá que la pestaña se llame exactamente <strong>${escapeHtml(state.sheetName)}</strong> y que el archivo permita lectura con enlace.</div>
+              `);
+              renderMetrics([]);
+            } else {
+              dom.sheetInfo.textContent = `Sin conexión — mostrando datos en caché (${getCacheAge()})`;
+            }
           } finally {
             dom.loadingBox.classList.add('hidden');
           }
@@ -1067,6 +1173,8 @@
       dom.configPanel.classList.add('hidden');
       loadData();
     });
+
+    document.getElementById('adminBtn').addEventListener('click', promptAdmin);
 
     getConfigFromUrlOrStorage();
     loadData();
